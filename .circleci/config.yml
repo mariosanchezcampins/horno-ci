@@ -25,6 +25,8 @@ jobs:
           command: |
             set -euo pipefail
             nproc; free -g | sed -n 2p
+            # cimg/python no trae las librerías X/GL que bpy carga al importar (en ubuntu-24.04 de GitHub sí vienen)
+            sudo apt-get update -qq && sudo apt-get install -y -qq libxkbcommon0 libxrender1 libxi6 libxxf86vm1 libxfixes3 libgl1 libegl1 libsm6 libice6 > /dev/null
             mkdir -p /tmp/rel
             for n in entrada activos; do
               curl -fsSL -o /tmp/rel/$n.enc "https://github.com/mariosanchezcampins/horno-ci/releases/download/<< pipeline.parameters.tag >>/$n.enc"
