@@ -1,0 +1,66 @@
+name: horno
+# Horno de lightmaps en CPU. El código y la casa llegan cifrados (AES-256, clave en el secreto CLAVE) como recurso
+# de una release; la salida vuelve cifrada como artefacto. En claro aquí solo está este fichero.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "release con entrada.enc y activos.enc"
+        required: true
+      trabajos:
+        description: 'JSON: lista de {"id": ..., "grupo": ...}'
+        required: true
+
+jobs:
+  hornear:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        t: ${{ fromJSON(inputs.trabajos) }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: bajar y descifrar
+        env:
+          CLAVE: ${{ secrets.CLAVE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          nproc; free -g | sed -n 2p
+          gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -D /tmp/rel
+          sudo mkdir -p /kaggle/input/entrada /kaggle/input/activos /kaggle/working
+          sudo chown -R "$USER" /kaggle
+          for n in entrada activos; do
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:CLAVE -in /tmp/rel/$n.enc | tar -x -C /kaggle/input/$n
+          done
+          rm -rf /tmp/rel
+      - name: hornear
+        run: |
+          set -euo pipefail
+          cd /kaggle/input/entrada
+          python - "${{ matrix.t.grupo }}" <<'EOF'
+          import json, sys
+          j = json.load(open("job.json"))
+          j["grupos"] = {sys.argv[1]: j["grupos"][sys.argv[1]]}
+          j["device"] = "cpu"
+          json.dump(j, open("job.json", "w"))
+          EOF
+          python horno.py > /kaggle/working/kernel.log 2>&1 || echo "rc=$?" >> /kaggle/working/kernel.log
+          grep -E "bake rc=|timing" /kaggle/working/kernel.log | sed -E 's/"casa": "[^"]*"/"casa": "-"/' || true
+      - name: cifrar salida
+        if: always()
+        env:
+          CLAVE: ${{ secrets.CLAVE }}
+        run: |
+          set -euo pipefail
+          tar -C /kaggle/working -c . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:CLAVE -out /tmp/salida.enc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: salida-${{ matrix.t.id }}
+          path: /tmp/salida.enc
+          retention-days: 3
