@@ -30,7 +30,7 @@ jobs:
               curl -fsSL -o /tmp/rel/$n.enc "https://github.com/mariosanchezcampins/horno-ci/releases/download/<< pipeline.parameters.tag >>/$n.enc"
             done
             sudo mkdir -p /kaggle/input/entrada /kaggle/input/activos /kaggle/working
-            sudo chown -R "$USER" /kaggle
+            sudo chown -R "$(id -u):$(id -g)" /kaggle   # cimg no define $USER
             for n in entrada activos; do
               openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:CLAVE -in /tmp/rel/$n.enc | tar -x -C /kaggle/input/$n
             done
