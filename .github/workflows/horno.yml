@@ -53,9 +53,9 @@ jobs:
           ( t0=$(date +%s); while sleep 60; do
               p=$(cat /kaggle/working/run/*/bake.log 2>/dev/null | grep -oE '(Sample [0-9]+/[0-9]+|[0-9]{1,3}(\.[0-9]+)?%)' | tail -1)
               echo "latido $(( ($(date +%s)-t0)/60 )) min ${p:-sin avance legible}"
-            done ) &
+            done ) & LATIDO=$!
           python horno.py > /kaggle/working/kernel.log 2>&1 || echo "rc=$?" >> /kaggle/working/kernel.log
-          kill %1 2>/dev/null || true
+          kill $LATIDO 2>/dev/null || true
           grep -E "bake rc=|timing" /kaggle/working/kernel.log | sed -E 's/"casa": "[^"]*"/"casa": "-"/' || true
       - name: cifrar salida
         if: always()
