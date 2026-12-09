@@ -1,4 +1,5 @@
 name: horno
+run-name: "horno ${{ inputs.tag }}"
 # Horno de lightmaps en CPU. El código y la casa llegan cifrados (AES-256, clave en el secreto CLAVE) como recurso
 # de una release; la salida vuelve cifrada como artefacto. En claro aquí solo está este fichero.
 on:
@@ -7,6 +8,10 @@ on:
       tag:
         description: "release con entrada.enc y activos.enc"
         required: true
+      activos_tag:
+        description: "release cacheada con activos.enc (vacío = misma que tag)"
+        required: false
+        default: ""
       trabajos:
         description: 'JSON: lista de {"id": ..., "grupo": ...}'
         required: true
@@ -31,7 +36,10 @@ jobs:
         run: |
           set -euo pipefail
           nproc; free -g | sed -n 2p
-          gh release download "${{ inputs.tag }}" -R "$GITHUB_REPOSITORY" -D /tmp/rel
+          ATAG="${{ inputs.activos_tag }}"
+          [ -n "$ATAG" ] || ATAG="${{ inputs.tag }}"
+          gh release download "${{ inputs.tag }}" -p "entrada.enc" -R "$GITHUB_REPOSITORY" -D /tmp/rel
+          gh release download "$ATAG" -p "activos.enc" -R "$GITHUB_REPOSITORY" -D /tmp/rel
           sudo mkdir -p /kaggle/input/entrada /kaggle/input/activos /kaggle/working
           sudo chown -R "$USER" /kaggle
           for n in entrada activos; do
