@@ -1,0 +1,81 @@
+name: preview
+run-name: "preview ${{ inputs.tag }}"
+# Renders en CPU. El código y la escena llegan cifrados (AES-256, clave en el secreto CLAVE) como recurso de una release;
+# la salida vuelve cifrada como artefacto. En claro aquí solo está este fichero, y el log solo da tiempos.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "release con entrada.enc"
+        required: true
+      activos_tag:
+        description: "release cacheada con activos.enc"
+        required: true
+      trabajos:
+        description: 'JSON: lista de {"k": 1, "n": N}'
+        required: true
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        t: ${{ fromJSON(inputs.trabajos) }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: bajar y descifrar
+        env:
+          CLAVE: ${{ secrets.CLAVE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          nproc; free -g | sed -n 2p
+          mkdir -p /tmp/rel /tmp/pv/activos /tmp/pv/entrada /tmp/out
+          gh release download "${{ inputs.tag }}" -p "entrada.enc" -R "$GITHUB_REPOSITORY" -D /tmp/rel
+          gh release download "${{ inputs.activos_tag }}" -p "activos.enc" -R "$GITHUB_REPOSITORY" -D /tmp/rel
+          for n in entrada activos; do
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:CLAVE -in /tmp/rel/$n.enc | tar -x -C /tmp/pv/$n
+          done
+          rm -rf /tmp/rel
+      - name: instalar bpy
+        run: |
+          set -euo pipefail
+          pip download -q "bpy==5.0.1" --no-deps -d /tmp/ruedas
+          echo "79c6e421f53ea24a5961d86eefb8141798eee708682415eb4f5a952c2abdeb8b  $(ls /tmp/ruedas/bpy-5.0.1-*.whl)" | sha256sum -c --quiet
+          pip install -q /tmp/ruedas/bpy-5.0.1-*.whl numpy
+          rm -rf /tmp/ruedas
+      - name: render
+        run: |
+          set -euo pipefail
+          cp /tmp/pv/entrada/poses.json /tmp/pv/poses.json
+          python - "${{ matrix.t.k }}" "${{ matrix.t.n }}" <<'EOF'
+          import json, subprocess, sys
+          args = json.load(open("/tmp/pv/entrada/job.json"))["args"]
+          cmd = [sys.executable, "/tmp/pv/entrada/render.py", "--paquete", "/tmp/pv", "--salida", "/tmp/out",
+                 "--parte", f"{sys.argv[1]}/{sys.argv[2]}", *args]
+          with open("/tmp/out/render.log", "w") as log:
+              p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+              for linea in p.stdout:
+                  log.write(linea)
+                  if linea.startswith("PV "):
+                      print(linea, end="", flush=True)
+          sys.exit(p.wait())
+          EOF
+      - name: cifrar salida
+        if: always()
+        env:
+          CLAVE: ${{ secrets.CLAVE }}
+        run: |
+          set -euo pipefail
+          tar -C /tmp/out -c . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:CLAVE -out /tmp/salida.enc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: salida-${{ matrix.t.k }}
+          path: /tmp/salida.enc
+          retention-days: 1
