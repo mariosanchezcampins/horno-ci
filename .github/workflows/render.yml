@@ -1,0 +1,77 @@
+name: render
+run-name: "render ${{ inputs.tag }}"
+# Vista previa Cycles en CPU. Entrada y salida cifradas (AES-256, clave en el secreto CLAVE); en claro solo este fichero
+# y tiempos. El log es publico: nada de nombres de la casa.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "release con entrada.enc"
+        required: true
+      spp:
+        description: "muestras por pixel"
+        required: false
+        default: "32"
+      poses:
+        description: "poses separadas por coma, o - para todas"
+        required: false
+        default: "-"
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: libs de blender
+        run: |
+          t0=$(date +%s)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxkbcommon0 libgl1 libxxf86vm1 libxfixes3 libsm6 libegl1 libxrender1 >/dev/null
+          echo "T_libs $(( $(date +%s)-t0 )) s"
+      - name: blender 5.1.2 (con cache)
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: /opt/blender
+          key: blender-5.1.2-linux-x64
+      - name: bajar blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          t0=$(date +%s)
+          sudo mkdir -p /opt/blender && sudo chown "$(id -u)" /opt/blender
+          curl -sSL https://download.blender.org/release/Blender5.1/blender-5.1.2-linux-x64.tar.xz | tar -xJ -C /opt/blender --strip-components=1
+          echo "T_blender_bajada $(( $(date +%s)-t0 )) s"
+      - name: bajar y descifrar
+        env:
+          CLAVE: ${{ secrets.CLAVE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          t0=$(date +%s)
+          nproc; free -g | sed -n 2p
+          gh release download "${{ inputs.tag }}" -p "entrada.enc" -R "$GITHUB_REPOSITORY" -D /tmp/rel
+          mkdir -p /tmp/in
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:CLAVE -in /tmp/rel/entrada.enc | tar -x -C /tmp/in
+          echo "T_entrada $(( $(date +%s)-t0 )) s"
+      - name: render
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/out
+          t0=$(date +%s)
+          export THREADS=$(nproc)
+          /opt/blender/blender -b -P /tmp/in/render_cycles.py -- /tmp/in/glb /tmp/out "${{ inputs.spp }}" /tmp/in/poses.json "${{ inputs.poses }}" 2>&1 | grep -E "^(IMPORT_S|TEXTURAS|POSE|TOTAL_S)|Traceback|Error:" || true
+          echo "T_render_total $(( $(date +%s)-t0 )) s"
+          ls /tmp/out | wc -l
+      - name: cifrar salida
+        if: always()
+        env:
+          CLAVE: ${{ secrets.CLAVE }}
+        run: |
+          set -euo pipefail
+          tar -C /tmp/out -c . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:CLAVE -out /tmp/salida.enc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: salida-render
+          path: /tmp/salida.enc
+          retention-days: 3
