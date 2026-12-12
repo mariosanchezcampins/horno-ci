@@ -1,12 +1,9 @@
 name: montar
-run-name: "montar ${{ inputs.run_id || github.sha }}"
+run-name: "montar ${{ inputs.run_id }}"
 # Orden 9.2 (12-12): monta la luz DENTRO de la nube. Toma las salidas cifradas de un run de «horno» (mismo repo), junta los
 # trozos de cada capa, combina las capas por modo y sube un único artefacto cifrado «montado» (modos/: EXR + webp + estadísticas).
 # El código llega cifrado como recurso de una release (montar.enc, misma clave); aquí solo hay este fichero. Log público: sin nombres.
 on:
-  push:                       # solo para probar desde la rama montar-nube sin tocar main: trigger/montar.json = {"run_id":…,"montar_tag":…}
-    branches: [montar-nube]
-    paths: [trigger/montar.json]
   workflow_dispatch:
     inputs:
       run_id:
@@ -21,25 +18,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: entradas
-        run: |
-          set -euo pipefail
-          if [ "${{ github.event_name }}" = "push" ]; then
-            echo "RUN_ID=$(jq -r .run_id trigger/montar.json)" >> "$GITHUB_ENV"
-            echo "MONTAR_TAG=$(jq -r .montar_tag trigger/montar.json)" >> "$GITHUB_ENV"
-          else
-            echo "RUN_ID=${{ inputs.run_id }}" >> "$GITHUB_ENV"
-            echo "MONTAR_TAG=${{ inputs.montar_tag }}" >> "$GITHUB_ENV"
-          fi
       - uses: actions/download-artifact@v4
         with:
           pattern: "salida-*"
           path: /tmp/arts
-          run-id: ${{ env.RUN_ID }}
+          run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
       - name: bajar y descifrar el montaje
         env:
@@ -48,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           nproc; free -g | sed -n 2p; du -sh /tmp/arts | cut -f1
-          gh release download "$MONTAR_TAG" -p "montar.enc" -R "$GITHUB_REPOSITORY" -D /tmp/rel
+          gh release download "${{ inputs.montar_tag }}" -p "montar.enc" -R "$GITHUB_REPOSITORY" -D /tmp/rel
           mkdir -p /tmp/root
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:CLAVE -in /tmp/rel/montar.enc | tar -x -C /tmp/root
       - name: gltf-transform (lm_dilatar descomprime el glb con él; misma versión que el package.json)
