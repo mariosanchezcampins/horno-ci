@@ -73,7 +73,7 @@ jobs:
           CLAVE: ${{ secrets.CLAVE }}
         run: |
           set -euo pipefail
-          tar -C /kaggle/working -c . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:CLAVE -out /tmp/salida.enc
+          tar -C /kaggle/working -c . | gzip -1 | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:CLAVE -out /tmp/salida.enc
       - uses: actions/upload-artifact@v4
         if: always()
         with:
