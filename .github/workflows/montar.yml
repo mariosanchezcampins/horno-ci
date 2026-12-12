@@ -1,0 +1,62 @@
+name: montar
+run-name: "montar ${{ inputs.run_id }}"
+# Orden 9.2 (12-12): monta la luz DENTRO de la nube. Toma las salidas cifradas de un run de «horno» (mismo repo), junta los
+# trozos de cada capa, combina las capas por modo y sube un único artefacto cifrado «montado» (modos/: EXR + webp + estadísticas).
+# El código llega cifrado como recurso de una release (montar.enc, misma clave); aquí solo hay este fichero. Log público: sin nombres.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "run de horno con las salidas (artefactos salida-*)"
+        required: true
+      montar_tag:
+        description: "release con montar.enc"
+        required: true
+
+jobs:
+  montar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "salida-*"
+          path: /tmp/arts
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: bajar y descifrar el montaje
+        env:
+          CLAVE: ${{ secrets.CLAVE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          nproc; free -g | sed -n 2p; du -sh /tmp/arts | cut -f1
+          gh release download "${{ inputs.montar_tag }}" -p "montar.enc" -R "$GITHUB_REPOSITORY" -D /tmp/rel
+          mkdir -p /tmp/root
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:CLAVE -in /tmp/rel/montar.enc | tar -x -C /tmp/root
+      - name: gltf-transform (lm_dilatar descomprime el glb con él; misma versión que el package.json)
+        run: |
+          set -euo pipefail
+          npm install --prefix /tmp/root --silent --no-audit --no-fund @gltf-transform/cli@4.5.1
+          /tmp/root/node_modules/.bin/gltf-transform --version
+      - name: montar
+        env:
+          CLAVE: ${{ secrets.CLAVE }}
+        run: |
+          set -euo pipefail
+          python /tmp/root/montar_nube.py /tmp/arts /tmp/work
+      - name: cifrar salida
+        env:
+          CLAVE: ${{ secrets.CLAVE }}
+        run: |
+          set -euo pipefail
+          tar -C /tmp/work -c modos | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:CLAVE -out /tmp/montado.enc
+          ls -l /tmp/montado.enc | awk '{print "montado", int($5/1048576), "MB"}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: montado
+          path: /tmp/montado.enc
+          retention-days: 3
