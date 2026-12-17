@@ -79,4 +79,4 @@ jobs:
         with:
           name: salida-${{ matrix.t.id }}
           path: /tmp/salida.enc
-          retention-days: 3
+          retention-days: 1

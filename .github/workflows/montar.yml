@@ -59,4 +59,4 @@ jobs:
         with:
           name: montado
           path: /tmp/montado.enc
-          retention-days: 3
+          retention-days: 1
