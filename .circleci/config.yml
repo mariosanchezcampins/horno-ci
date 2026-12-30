@@ -23,8 +23,23 @@ jobs:
       - run:
           name: Download Blender 5.1.2
           command: |
+            set -euo pipefail
             sudo mkdir -p /opt/blender && sudo chown "$(id -u):$(id -g)" /opt/blender
-            curl -fsSL https://download.blender.org/release/Blender5.1/blender-5.1.2-linux-x64.tar.xz | tar -xJ -C /opt/blender --strip-components=1
+            URL_OK=0
+            for url in \
+              "https://download.blender.org/release/Blender5.1/blender-5.1.2-linux-x64.tar.xz" \
+              "https://ftp.nluug.nl/pub/graphics/blender/release/Blender5.1/blender-5.1.2-linux-x64.tar.xz" \
+              "https://mirrors.ocf.berkeley.edu/blender/release/Blender5.1/blender-5.1.2-linux-x64.tar.xz"; do
+              echo "Trying $url"
+              if curl -fsSL -A "Mozilla/5.0" "$url" -o /tmp/blender.tar.xz; then
+                URL_OK=1
+                break
+              fi
+            done
+            test "$URL_OK" -eq 1
+            sha256sum /tmp/blender.tar.xz
+            tar -xJf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+            rm -f /tmp/blender.tar.xz
       - run:
           name: Render p2_sim frame
           environment:
