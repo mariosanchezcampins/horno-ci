@@ -1,0 +1,26 @@
+{
+  "firma": "2809d348a07da13ff985a6ddedfef8239f92019f1cb045c4468e6e76942c4865",
+  "params": {
+    "name": "p2_sim",
+    "privacy": "publico",
+    "engine": "CYCLES",
+    "device": "CPU",
+    "width": 1080,
+    "height": 1920,
+    "samples": 12,
+    "seed": 0,
+    "denoiser": "OPENIMAGEDENOISE",
+    "denoising_quality": "HIGH",
+    "frames": [
+      0,
+      119
+    ],
+    "blender_version": "5.1.2",
+    "files": {
+      "flamenco-p2.py": "a8a6f24432b5dc078a18d4aaeec5f6251c27215863c89a76c9c2a94cc8014a6b",
+      "render_block.py": "d5a52c5f747821d8e66883fb96ce244bdf37e60b8e163a9bc4e4b311ab61b4d8",
+      "pbr-motor/P2-derivada-malla-publica.blend": "85d512a99ee6fb1af3434413d54b82eae6730cde02755bdbb125ca3d4f40f077"
+    },
+    "attribution": "Swiss Dwellings v1.0.0 (Archilyse AG et al., DOI 10.5281/zenodo.7070952, CC BY 4.0)"
+  }
+}

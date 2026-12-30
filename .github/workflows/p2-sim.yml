@@ -1,0 +1,76 @@
+name: p2-sim-matrix
+on:
+  push:
+    branches:
+      - exp/granja-p2-sim
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        chunk:
+          - { id: "gh-01", start: 0,   end: 3 }
+          - { id: "gh-02", start: 4,   end: 7 }
+          - { id: "gh-03", start: 8,   end: 11 }
+          - { id: "gh-04", start: 12,  end: 15 }
+          - { id: "gh-05", start: 16,  end: 19 }
+          - { id: "gh-06", start: 20,  end: 23 }
+          - { id: "gh-07", start: 24,  end: 27 }
+          - { id: "gh-08", start: 28,  end: 31 }
+          - { id: "gh-09", start: 32,  end: 35 }
+          - { id: "gh-10", start: 36,  end: 39 }
+          - { id: "gh-11", start: 40,  end: 43 }
+          - { id: "gh-12", start: 44,  end: 47 }
+          - { id: "gh-13", start: 48,  end: 51 }
+          - { id: "gh-14", start: 52,  end: 55 }
+          - { id: "gh-15", start: 56,  end: 59 }
+          - { id: "gh-16", start: 60,  end: 63 }
+          - { id: "gh-17", start: 64,  end: 67 }
+          - { id: "gh-18", start: 68,  end: 71 }
+          - { id: "gh-19", start: 72,  end: 75 }
+          - { id: "gh-20", start: 76,  end: 79 }
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install Blender runtime libs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxkbcommon0 libgl1 libxxf86vm1 libxfixes3 libsm6 libegl1 libxrender1 >/dev/null
+      - name: Cache Blender 5.1.2
+        id: cache-blender
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: /opt/blender
+          key: blender-5.1.2-linux-x64
+      - name: Download Blender 5.1.2
+        if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          sudo mkdir -p /opt/blender && sudo chown "$(id -u)" /opt/blender
+          curl -fsSL https://download.blender.org/release/Blender5.1/blender-5.1.2-linux-x64.tar.xz -o /tmp/blender.tar.xz
+          sha256sum /tmp/blender.tar.xz
+          tar -xJf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+          rm -f /tmp/blender.tar.xz
+      - name: Render p2_sim chunk
+        env:
+          GRANJA_THREADS: "4"
+        run: |
+          set -euo pipefail
+          OUT="/tmp/out-${{ matrix.chunk.id }}"
+          mkdir -p "$OUT"
+          /opt/blender/blender --background --factory-startup \
+            "$PWD/p2_sim/pbr-motor/P2-derivada-malla-publica.blend" \
+            --python "$PWD/p2_sim/flamenco-p2.py" -- \
+            --project piso80 --out "$OUT" \
+            --start "${{ matrix.chunk.start }}" --end "${{ matrix.chunk.end }}" \
+            --width 1080 --height 1920 --samples 12
+          ls -lh "$OUT"
+      - name: Upload chunk artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: p2-sim-${{ matrix.chunk.id }}
+          path: /tmp/out-${{ matrix.chunk.id }}/
+          retention-days: 3
